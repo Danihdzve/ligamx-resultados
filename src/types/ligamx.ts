@@ -70,6 +70,20 @@ export interface StandingEntry {
   isPlayoffZone: boolean;
 }
 
+export interface ScorerEntry {
+  rank: number;
+  playerId: string;
+  name: string;
+  jersey: string | null;
+  teamId: string;
+  teamName: string;
+  teamAbbreviation: string;
+  teamLogo: string | null;
+  appearances: number;
+  goals: number;
+  assists: number;
+}
+
 export interface LeagueMeta {
   code: LeagueCode;
   name: string;
@@ -88,6 +102,8 @@ export interface LigaMxOverviewResponse {
   league: LeagueMeta;
   standings: StandingEntry[];
   standingsTitle: string;
+  topScorers: ScorerEntry[];
+  topAssists: ScorerEntry[];
   matches: MatchItem[];
   calendarDates: CalendarDateOption[];
   selectedDate: string;

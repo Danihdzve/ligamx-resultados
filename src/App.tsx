@@ -9,6 +9,7 @@ import { LiguillaBracket } from './components/LiguillaBracket.tsx';
 import { MatchDetailModal } from './components/MatchDetailModal.tsx';
 import { MatchesPanel } from './components/MatchesPanel.tsx';
 import { StandingsTable } from './components/StandingsTable.tsx';
+import { TopScorersTable } from './components/TopScorersTable.tsx';
 import type {
   LeagueCode,
   LigaMxOverviewResponse,
@@ -231,6 +232,8 @@ export default function App() {
   const isLeagueSwitching = isLoading && data?.league.code !== selectedLeague;
   const matches = isLeagueSwitching ? [] : data?.matches || [];
   const standings = isLeagueSwitching ? [] : data?.standings || [];
+  const topScorers = isLeagueSwitching ? [] : data?.topScorers || [];
+  const topAssists = isLeagueSwitching ? [] : data?.topAssists || [];
   const hasSeriesSection = matches.some((m) => m.series !== null);
 
   return (
@@ -330,7 +333,7 @@ export default function App() {
         {/* Mobile Quick-Jump Navigation (visible on phones/small viewports) */}
         <nav
           aria-label="Accesos rápidos de sección"
-          className="md:hidden flex items-center gap-2"
+          className="md:hidden flex items-center gap-2 overflow-x-auto pb-0.5"
         >
           <a
             href="#resultados"
@@ -351,6 +354,16 @@ export default function App() {
             className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 active:bg-emerald-50 active:text-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             Tabla General
+          </a>
+          <a
+            href="#tabla-goleo"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('tabla-goleo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 active:bg-emerald-50 active:text-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            Goleadores
           </a>
           {hasSeriesSection && (
             <a
@@ -389,12 +402,16 @@ export default function App() {
         <LeagueHighlights
           standings={standings}
           matches={matches}
+          topScorers={topScorers}
           isLoading={isLoading && (!data || isLeagueSwitching)}
           onSelectTeam={handleToggleTeam}
           onSelectMatch={setActiveMatch}
           onFilterLive={() => {
             setStatusFilter('in');
             document.getElementById('resultados')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          onViewTopScorers={() => {
+            document.getElementById('tabla-goleo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }}
         />
 
@@ -450,6 +467,20 @@ export default function App() {
             />
           </div>
         </div>
+
+        {/* Top Scorers & Assists Table */}
+        <TopScorersTable
+          leagueName={
+            isLeagueSwitching
+              ? activeLeagueOption.label
+              : data?.league.name || activeLeagueOption.label
+          }
+          topScorers={topScorers}
+          topAssists={topAssists}
+          selectedTeamId={selectedTeam?.id || null}
+          onSelectTeam={handleToggleTeam}
+          isLoading={isLoading && (!data || isLeagueSwitching)}
+        />
 
         {/* Bottom Leaderboard Ad Slot */}
         <AdSlot

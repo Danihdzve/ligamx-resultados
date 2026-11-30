@@ -123,7 +123,7 @@ export function AdSlot({
   const sizeLabel = variant === 'leaderboard' ? '728×90 / 320×100' : '300×250';
   const containerDimensions =
     variant === 'leaderboard'
-      ? 'h-[90px] max-h-[100px]'
+      ? 'min-h-[90px]'
       : 'min-h-[250px]';
 
   if (useAdSense) {
@@ -145,14 +145,10 @@ export function AdSlot({
           <ins
             ref={insRef}
             className="adsbygoogle block w-full"
-            style={
-              variant === 'leaderboard'
-                ? { display: 'block', width: '100%', maxHeight: '90px' }
-                : { display: 'block', width: '100%' }
-            }
+            style={{ display: 'block', width: '100%' }}
             data-ad-client={VALID_ADSENSE_CLIENT}
             data-ad-slot={validSlotId}
-            data-ad-format={variant === 'leaderboard' ? 'horizontal' : 'auto'}
+            data-ad-format="auto"
             data-full-width-responsive="true"
           />
         </div>

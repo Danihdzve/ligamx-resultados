@@ -12,6 +12,7 @@ import type {
   MatchDetailResponse,
   MatchItem,
   MatchState,
+  ScorerEntry,
   StandingEntry,
   StatComparisonItem,
   TeamInfo,
@@ -325,6 +326,37 @@ function normalizeStandings(raw: any, leagueDef: LeagueDefinition): {
   return { standings, standingsTitle, seasonDisplay };
 }
 
+function normalizeLeaderCategory(rawStats: any, categoryName: 'goalsLeaders' | 'assistsLeaders'): ScorerEntry[] {
+  const categories = Array.isArray(rawStats?.stats) ? rawStats.stats : [];
+  const category = categories.find((c: any) => c?.name === categoryName);
+  const leaders = Array.isArray(category?.leaders) ? category.leaders : [];
+
+  return leaders.slice(0, 15).map((item: any, idx: number) => {
+    const athlete = item?.athlete || {};
+    const team = athlete.team || item?.team || {};
+    const stats = Array.isArray(athlete.statistics) ? athlete.statistics : [];
+
+    const appearances = extractStatValue(stats, ['appearances']);
+    const rawGoals = extractStatValue(stats, ['totalGoals']);
+    const rawAssists = extractStatValue(stats, ['goalAssists']);
+    const fallbackVal = typeof item?.value === 'number' ? item.value : 0;
+
+    return {
+      rank: idx + 1,
+      playerId: String(athlete.id || `${idx}`),
+      name: String(athlete.displayName || athlete.shortName || 'Jugador'),
+      jersey: athlete.jersey ? String(athlete.jersey) : null,
+      teamId: String(team.id || ''),
+      teamName: String(team.name || team.displayName || 'Equipo'),
+      teamAbbreviation: String(team.abbreviation || 'EQP'),
+      teamLogo: Array.isArray(team.logos) && team.logos[0]?.href ? String(team.logos[0].href) : null,
+      appearances,
+      goals: categoryName === 'goalsLeaders' && rawGoals === 0 ? fallbackVal : rawGoals,
+      assists: categoryName === 'assistsLeaders' && rawAssists === 0 ? fallbackVal : rawAssists,
+    };
+  });
+}
+
 function translateKeyEventType(rawType: string, text: string): {
   type: KeyEventItem['type'];
   label: string;
@@ -384,9 +416,10 @@ async function getOverviewData(
 
   const leagueDef = LEAGUES[leagueCode];
 
-  const [baseScoreboard, rawStandings] = await Promise.all([
+  const [baseScoreboard, rawStandings, rawStatisticsResult] = await Promise.all([
     fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/scoreboard`),
     fetchJson(`${ESPN_BASE}/v2/sports/soccer/${leagueCode}/standings`),
+    fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/statistics`).catch(() => null),
   ]);
 
   const rawLeague = baseScoreboard?.leagues?.[0] || {};
@@ -409,6 +442,12 @@ async function getOverviewData(
   };
 
   const { standings, standingsTitle } = normalizeStandings(rawStandings, leagueDef);
+  const topScorers = rawStatisticsResult
+    ? normalizeLeaderCategory(rawStatisticsResult, 'goalsLeaders')
+    : [];
+  const topAssists = rawStatisticsResult
+    ? normalizeLeaderCategory(rawStatisticsResult, 'assistsLeaders')
+    : [];
 
   let matches: MatchItem[] = [];
 
@@ -481,6 +520,8 @@ async function getOverviewData(
     league,
     standings,
     standingsTitle,
+    topScorers,
+    topAssists,
     matches,
     calendarDates,
     selectedDate: requestedDate,

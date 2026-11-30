@@ -1,14 +1,16 @@
-import { CalendarClock, Flame, Radio, Trophy } from 'lucide-react';
-import type { MatchItem, StandingEntry } from '../types/ligamx.ts';
+import { Award, CalendarClock, Flame, Radio, Trophy } from 'lucide-react';
+import type { MatchItem, ScorerEntry, StandingEntry } from '../types/ligamx.ts';
 import { TeamLogo } from './TeamLogo.tsx';
 
 interface LeagueHighlightsProps {
   standings: StandingEntry[];
   matches: MatchItem[];
+  topScorers: ScorerEntry[];
   isLoading: boolean;
   onSelectTeam: (teamId: string, teamName: string) => void;
   onSelectMatch: (match: MatchItem) => void;
   onFilterLive: () => void;
+  onViewTopScorers: () => void;
 }
 
 function formatShortKickoff(iso: string): string {
@@ -29,12 +31,14 @@ function formatShortKickoff(iso: string): string {
 export function LeagueHighlights({
   standings,
   matches,
+  topScorers,
   isLoading,
   onSelectTeam,
   onSelectMatch,
   onFilterLive,
+  onViewTopScorers,
 }: LeagueHighlightsProps) {
-  if (isLoading && standings.length === 0 && matches.length === 0) {
+  if (isLoading && standings.length === 0 && matches.length === 0 && topScorers.length === 0) {
     return (
       <section
         aria-label="Resumen de la jornada"
@@ -54,11 +58,12 @@ export function LeagueHighlights({
     );
   }
 
-  if (standings.length === 0 && matches.length === 0) {
+  if (standings.length === 0 && matches.length === 0 && topScorers.length === 0) {
     return null;
   }
 
   const leader = standings[0] || null;
+  const topScorer = topScorers[0] || null;
   const bestAttack =
     standings.length > 0
       ? [...standings].sort((a, b) => b.goalsFor - a.goalsFor || a.rank - b.rank)[0]
@@ -68,11 +73,6 @@ export function LeagueHighlights({
   const nextMatch = matches
     .filter((m) => m.state === 'pre')
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0] || null;
-
-  const latestFinished =
-    matches
-      .filter((m) => m.state === 'post')
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0] || null;
 
   return (
     <section
@@ -174,29 +174,37 @@ export function LeagueHighlights({
         </button>
       )}
 
-      {/* Card 3: Latest Result */}
+      {/* Card 3: Top Scorer */}
       <button
         type="button"
-        disabled={!latestFinished}
-        onClick={() => latestFinished && onSelectMatch(latestFinished)}
+        disabled={!topScorer}
+        onClick={onViewTopScorers}
         className="text-left bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-4 py-3.5 transition-colors cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
       >
         <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-          <span>Último marcador</span>
-          <span className="font-mono text-[11px] text-slate-400">FINAL</span>
+          <span>Líder goleador</span>
+          <Award className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
         </div>
-        {latestFinished ? (
+        {topScorer ? (
           <>
-            <p className="mt-2 text-sm font-semibold text-slate-900 truncate tabular-nums">
-              {latestFinished.home.shortName} {latestFinished.home.score} -{' '}
-              {latestFinished.away.score} {latestFinished.away.shortName}
-            </p>
-            <p className="mt-1.5 text-xs text-slate-600 truncate">
-              {latestFinished.venue?.name || 'Ver goles y estadísticas'}
+            <div className="mt-2 flex items-center gap-2.5 min-w-0">
+              <TeamLogo
+                src={topScorer.teamLogo}
+                name={topScorer.teamName}
+                abbreviation={topScorer.teamAbbreviation}
+                size="sm"
+              />
+              <span className="text-sm font-semibold text-slate-900 truncate">
+                {topScorer.name}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 font-mono tabular-nums truncate">
+              {topScorer.goals} {topScorer.goals === 1 ? 'gol' : 'goles'} · {topScorer.teamName} ·{' '}
+              {topScorer.appearances} PJ
             </p>
           </>
         ) : (
-          <p className="mt-2 text-xs text-slate-500">Sin resultados finalizados recientes</p>
+          <p className="mt-2 text-xs text-slate-500">Sin datos de goleo aún</p>
         )}
       </button>
 

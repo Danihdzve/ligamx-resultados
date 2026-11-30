@@ -33,6 +33,12 @@ export function Header({ isRefreshing, onRefresh, hasSeriesSection }: HeaderProp
           >
             Tabla General
           </a>
+          <a
+            href="#tabla-goleo"
+            className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            Goleadores
+          </a>
           {hasSeriesSection && (
             <a
               href="#liguilla"
