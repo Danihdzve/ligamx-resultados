@@ -1,5 +1,5 @@
 import { ExternalLink, Megaphone } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -46,11 +46,12 @@ export function AdSlot({
 }: AdSlotProps) {
   const insRef = useRef<HTMLModElement | null>(null);
   const pushedRef = useRef<boolean>(false);
+  const [adState, setAdState] = useState<'pending' | 'filled' | 'unfilled'>('pending');
   const validSlotId = slotId && /^\d{6,16}$/.test(slotId.trim()) ? slotId.trim() : '';
   const useAdSense = Boolean(VALID_ADSENSE_CLIENT && validSlotId);
 
   useEffect(() => {
-    if (!useAdSense || pushedRef.current) return;
+    if (!useAdSense) return;
 
     const scriptId = 'ligamx-adsense-script';
     if (!document.getElementById(scriptId)) {
@@ -64,35 +65,94 @@ export function AdSlot({
       document.head.appendChild(script);
     }
 
-    try {
-      (window.adsbygoogle = window.adsbygoogle || []).push({});
-      pushedRef.current = true;
-    } catch {
-      // Ignore duplicate push during strict mode re-renders
+    if (!pushedRef.current) {
+      try {
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+        pushedRef.current = true;
+      } catch {
+        // Ignore duplicate push during strict mode re-renders
+      }
     }
+
+    const insEl = insRef.current;
+    if (!insEl) return;
+
+    const syncAdStatus = () => {
+      const status = insEl.getAttribute('data-ad-status');
+      if (status === 'filled') {
+        setAdState('filled');
+        return true;
+      }
+      if (status === 'unfilled') {
+        setAdState('unfilled');
+        return true;
+      }
+      const iframe = insEl.querySelector('iframe');
+      if (iframe && iframe.getBoundingClientRect().height > 10) {
+        setAdState('filled');
+        return true;
+      }
+      return false;
+    };
+
+    syncAdStatus();
+
+    const observer = new MutationObserver(() => {
+      syncAdStatus();
+    });
+    observer.observe(insEl, {
+      attributes: true,
+      attributeFilter: ['data-ad-status', 'data-adsbygoogle-status'],
+      childList: true,
+      subtree: true,
+    });
+
+    const fallbackTimer = window.setTimeout(() => {
+      const resolved = syncAdStatus();
+      if (!resolved) {
+        setAdState('unfilled');
+      }
+    }, 2200);
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(fallbackTimer);
+    };
   }, [useAdSense, validSlotId]);
 
   const sizeLabel = variant === 'leaderboard' ? '728×90 / 320×100' : '300×250';
   const containerDimensions =
     variant === 'leaderboard'
-      ? 'min-h-[92px] sm:min-h-[96px]'
+      ? 'h-[90px] max-h-[100px]'
       : 'min-h-[250px]';
 
   if (useAdSense) {
+    const isCollapsed = adState === 'unfilled';
     return (
       <aside
         aria-label={`Espacio publicitario: ${placementLabel}`}
-        className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col items-center justify-center"
+        aria-hidden={isCollapsed || undefined}
+        className={
+          isCollapsed
+            ? 'h-0 min-h-0 p-0 !m-0 border-0 overflow-hidden opacity-0 pointer-events-none'
+            : 'bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-col items-center justify-center transition-all'
+        }
       >
-        <span className="text-[11px] font-medium text-slate-400 mb-1.5">Publicidad</span>
-        <div className={`w-full flex items-center justify-center overflow-hidden ${containerDimensions}`}>
+        {!isCollapsed && (
+          <span className="text-[11px] font-medium text-slate-400 mb-1">Publicidad</span>
+        )}
+        <div className={`w-full flex items-center justify-center overflow-hidden ${isCollapsed ? 'h-0' : containerDimensions}`}>
           <ins
             ref={insRef}
             className="adsbygoogle block w-full"
-            style={{ display: 'block' }}
+            style={
+              variant === 'leaderboard'
+                ? { display: 'block', width: '100%', maxHeight: '90px' }
+                : { display: 'block', width: '100%' }
+            }
             data-ad-client={VALID_ADSENSE_CLIENT}
             data-ad-slot={validSlotId}
-            data-ad-format="auto"
+            data-ad-format={variant === 'leaderboard' ? 'horizontal' : 'auto'}
             data-full-width-responsive="true"
           />
         </div>

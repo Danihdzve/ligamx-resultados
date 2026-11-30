@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdInfoModal } from './components/AdInfoModal.tsx';
 import { AdSlot } from './components/AdSlot.tsx';
 import { Header } from './components/Header.tsx';
+import { LeagueHighlights } from './components/LeagueHighlights.tsx';
 import { LegalModal, type LegalSection } from './components/LegalModal.tsx';
 import { LiguillaBracket } from './components/LiguillaBracket.tsx';
 import { MatchDetailModal } from './components/MatchDetailModal.tsx';
@@ -283,7 +284,16 @@ export default function App() {
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               {!isLeagueSwitching && data
-                ? `${data.league.country} · ${data.league.seasonDisplay} · ${data.league.stageLabel}`
+                ? [
+                    data.league.country,
+                    data.league.seasonDisplay,
+                    data.league.stageLabel &&
+                    data.league.stageLabel !== data.league.seasonDisplay
+                      ? data.league.stageLabel
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : `${activeLeagueOption.country} · Cargando información oficial de la temporada`}
             </p>
           </div>
@@ -375,10 +385,23 @@ export default function App() {
           </div>
         )}
 
+        {/* Top Live League Snapshot Strip */}
+        <LeagueHighlights
+          standings={standings}
+          matches={matches}
+          isLoading={isLoading && (!data || isLeagueSwitching)}
+          onSelectTeam={handleToggleTeam}
+          onSelectMatch={setActiveMatch}
+          onFilterLive={() => {
+            setStatusFilter('in');
+            document.getElementById('resultados')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+
         {/* Liguilla Series Overview (rendered when knockout ties exist) */}
         <LiguillaBracket matches={matches} onSelectMatch={setActiveMatch} />
 
-        {/* Intermediate Leaderboard Ad Slot */}
+        {/* Intermediate Leaderboard Ad Slot (compact horizontal; auto-collapses when unfilled) */}
         <AdSlot
           variant="leaderboard"
           placementLabel="Banner superior intermedio"
