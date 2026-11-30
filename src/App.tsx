@@ -4,12 +4,14 @@ import { AdInfoModal } from './components/AdInfoModal.tsx';
 import { AdSlot } from './components/AdSlot.tsx';
 import { Header } from './components/Header.tsx';
 import { LeagueHighlights } from './components/LeagueHighlights.tsx';
+import { LeagueSeoSection } from './components/LeagueSeoSection.tsx';
 import { LegalModal, type LegalSection } from './components/LegalModal.tsx';
 import { LiguillaBracket } from './components/LiguillaBracket.tsx';
 import { MatchDetailModal } from './components/MatchDetailModal.tsx';
 import { MatchesPanel } from './components/MatchesPanel.tsx';
 import { StandingsTable } from './components/StandingsTable.tsx';
 import { TopScorersTable } from './components/TopScorersTable.tsx';
+import { getSeoForPath } from './data/leagueSeo.ts';
 import type {
   LeagueCode,
   LigaMxOverviewResponse,
@@ -88,23 +90,6 @@ export default function App() {
   const [secondsLeft, setSecondsLeft] = useState<number>(AUTO_REFRESH_SECONDS);
 
   useEffect(() => {
-    const canonicalUrl = window.location.origin + window.location.pathname;
-    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement('link');
-      canonicalLink.rel = 'canonical';
-      document.head.appendChild(canonicalLink);
-    }
-    canonicalLink.href = canonicalUrl;
-
-    let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
-    if (!ogUrlMeta) {
-      ogUrlMeta = document.createElement('meta');
-      ogUrlMeta.setAttribute('property', 'og:url');
-      document.head.appendChild(ogUrlMeta);
-    }
-    ogUrlMeta.content = canonicalUrl;
-
     if (VALID_ADSENSE_CLIENT) {
       let adsMeta = document.querySelector<HTMLMetaElement>('meta[name="google-adsense-account"]');
       if (!adsMeta) {
@@ -134,6 +119,39 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    const seo = getSeoForPath(window.location.pathname, selectedLeague);
+    const canonicalUrl = window.location.origin + window.location.pathname;
+
+    document.title = seo.title;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let meta = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute(attr, key);
+        document.head.appendChild(meta);
+      }
+      meta.content = content;
+    };
+
+    upsertMeta('name', 'description', seo.description);
+    upsertMeta('name', 'keywords', seo.keywords);
+    upsertMeta('property', 'og:title', seo.title);
+    upsertMeta('property', 'og:description', seo.description);
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('name', 'twitter:title', seo.title);
+    upsertMeta('name', 'twitter:description', seo.description);
+
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+  }, [selectedLeague, legalSection]);
 
   const openLegalSection = (section: LegalSection) => {
     setLegalSection(section);
@@ -481,6 +499,9 @@ export default function App() {
           onSelectTeam={handleToggleTeam}
           isLoading={isLoading && (!data || isLeagueSwitching)}
         />
+
+        {/* Editorial SEO Overview per League */}
+        <LeagueSeoSection leagueCode={selectedLeague} />
 
         {/* Bottom Leaderboard Ad Slot */}
         <AdSlot

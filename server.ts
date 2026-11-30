@@ -18,6 +18,16 @@ import type {
   TeamInfo,
   ZoneType,
 } from './src/types/ligamx.ts';
+import { getSeoForPath } from './src/data/leagueSeo.ts';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -811,16 +821,71 @@ async function startServer() {
 
   if (isProd) {
     app.use(express.static(distDir, { index: false }));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
       const indexPath = path.join(distDir, 'index.html');
+      const origin = resolvePublicOrigin(req);
+      const cleanPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '');
+      const canonicalUrl = `${origin}${cleanPath}`;
+      const seo = getSeoForPath(req.path);
+      const safeTitle = escapeHtml(seo.title);
+      const safeDescription = escapeHtml(seo.description);
+      const safeKeywords = escapeHtml(seo.keywords);
+      const safeCanonical = escapeHtml(canonicalUrl);
+      const safeOgImage = escapeHtml(`${origin}/og-banner.jpg`);
+
+      let html = fs.readFileSync(indexPath, 'utf8');
+      html = html
+        .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+        .replace(
+          /<meta\s+name="description"[\s\S]*?\/>/i,
+          `<meta name="description" content="${safeDescription}" />`
+        )
+        .replace(
+          /<meta\s+name="keywords"[\s\S]*?\/>/i,
+          `<meta name="keywords" content="${safeKeywords}" />`
+        )
+        .replace(
+          /<meta\s+property="og:title"[\s\S]*?\/>/i,
+          `<meta property="og:title" content="${safeTitle}" />`
+        )
+        .replace(
+          /<meta\s+property="og:description"[\s\S]*?\/>/i,
+          `<meta property="og:description" content="${safeDescription}" />`
+        )
+        .replace(
+          /<meta\s+property="og:image"\s+content="[^"]*"\s*\/>/i,
+          `<meta property="og:image" content="${safeOgImage}" />`
+        )
+        .replace(
+          /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
+          `<meta name="twitter:title" content="${safeTitle}" />`
+        )
+        .replace(
+          /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
+          `<meta name="twitter:description" content="${safeDescription}" />`
+        )
+        .replace(
+          /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/>/i,
+          `<meta name="twitter:image" content="${safeOgImage}" />`
+        );
+
+      const extraHeadTags: string[] = [
+        `<link rel="canonical" href="${safeCanonical}" />`,
+        `<meta property="og:url" content="${safeCanonical}" />`,
+      ];
+
       const adsClient = (process.env.VITE_ADSENSE_CLIENT || '').trim();
       if (/^ca-pub-\d{10,20}$/.test(adsClient) && adsClient !== 'ca-pub-2744211470252251') {
-        const html = fs.readFileSync(indexPath, 'utf8');
-        const adsSnippet = `\n    <meta name="google-adsense-account" content="${adsClient}" />\n    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsClient}" crossorigin="anonymous"></script>\n  </head>`;
-        res.type('html').send(html.replace('</head>', adsSnippet));
-        return;
+        extraHeadTags.push(
+          `<meta name="google-adsense-account" content="${escapeHtml(adsClient)}" />`,
+          `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(
+            adsClient
+          )}" crossorigin="anonymous"></script>`
+        );
       }
-      res.sendFile(indexPath);
+
+      html = html.replace('</head>', `    ${extraHeadTags.join('\n    ')}\n  </head>`);
+      res.type('html').send(html);
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
