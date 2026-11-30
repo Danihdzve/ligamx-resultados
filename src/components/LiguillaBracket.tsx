@@ -63,7 +63,7 @@ export function LiguillaBracket({ matches, onSelectMatch }: LiguillaBracketProps
     <section
       id="liguilla"
       aria-labelledby="liguilla-heading"
-      className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      className="scroll-mt-4 bg-white border border-slate-200 rounded-xl overflow-hidden"
     >
       <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4 flex-wrap">
         <div>

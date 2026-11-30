@@ -172,6 +172,45 @@ export default function App() {
           </div>
         </div>
 
+        {/* Mobile Quick-Jump Navigation (visible on phones/small viewports) */}
+        <nav
+          aria-label="Accesos rápidos de sección"
+          className="md:hidden flex items-center gap-2"
+        >
+          <a
+            href="#resultados"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('resultados')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 active:bg-emerald-50 active:text-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            Resultados
+          </a>
+          <a
+            href="#tabla-general"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('tabla-general')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 active:bg-emerald-50 active:text-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            Tabla General
+          </a>
+          {hasSeriesSection && (
+            <a
+              href="#liguilla"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('liguilla')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 active:bg-emerald-50 active:text-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Liguilla
+            </a>
+          )}
+        </nav>
+
         {error && (
           <div
             role="alert"

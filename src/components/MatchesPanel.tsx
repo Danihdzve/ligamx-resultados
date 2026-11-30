@@ -83,7 +83,7 @@ export function MatchesPanel({
     <section
       id="resultados"
       aria-labelledby="resultados-heading"
-      className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      className="scroll-mt-4 bg-white border border-slate-200 rounded-xl overflow-hidden"
     >
       <div className="px-5 py-4 border-b border-slate-200 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
