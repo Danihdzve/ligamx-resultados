@@ -42,15 +42,16 @@ interface LeagueDefinition {
 }
 
 const LEAGUES: Record<LeagueCode, LeagueDefinition> = {
-  'mex.1': { code: 'mex.1', name: 'Liga BBVA MX', country: 'México' },
+  'uefa.champions': { code: 'uefa.champions', name: 'Champions League', country: 'Europa' },
   'esp.1': { code: 'esp.1', name: 'LaLiga', country: 'España' },
   'eng.1': { code: 'eng.1', name: 'Premier League', country: 'Inglaterra' },
   'fra.1': { code: 'fra.1', name: 'Ligue 1', country: 'Francia' },
   'ger.1': { code: 'ger.1', name: 'Bundesliga', country: 'Alemania' },
+  'mex.1': { code: 'mex.1', name: 'Liga BBVA MX', country: 'México' },
 };
 
 function parseLeagueCode(raw: unknown): LeagueCode | null {
-  if (typeof raw !== 'string' || !raw.trim()) return 'mex.1';
+  if (typeof raw !== 'string' || !raw.trim()) return 'uefa.champions';
   const code = raw.trim().toLowerCase();
   if (code in LEAGUES) return code as LeagueCode;
   return null;
@@ -99,7 +100,10 @@ async function fetchJson(url: string): Promise<any> {
 
 function translateStage(raw: string): string {
   if (!raw) return 'Torneo Regular';
-  let text = raw
+  const text = raw
+    .replace(/League Phase/gi, 'Fase de Liga')
+    .replace(/Knockout Round Playoffs/gi, 'Playoffs Eliminatorios')
+    .replace(/Round of 16|Rd of 16/gi, 'Octavos de Final')
     .replace(/Apertura/gi, 'Apertura')
     .replace(/Clausura/gi, 'Clausura')
     .replace(/Quarterfinals/gi, 'Cuartos de Final')
@@ -265,6 +269,18 @@ function mapStandingZone(noteDesc: string): {
   const lower = noteDesc.toLowerCase();
   if (!lower) {
     return { zoneLabel: null, zoneType: null, isPlayoffZone: false };
+  }
+  if (/qualifies for round of 16/i.test(lower)) {
+    return { zoneLabel: 'Octavos de Final', zoneType: 'ucl', isPlayoffZone: true };
+  }
+  if (/knockout phase playoffs\s*-\s*seeded/i.test(lower)) {
+    return { zoneLabel: 'Playoff (Cabeza)', zoneType: 'uel', isPlayoffZone: true };
+  }
+  if (/knockout phase playoffs\s*-\s*unseeded/i.test(lower)) {
+    return { zoneLabel: 'Playoff', zoneType: 'uecl', isPlayoffZone: false };
+  }
+  if (/eliminated/i.test(lower)) {
+    return { zoneLabel: 'Eliminado', zoneType: 'relegation', isPlayoffZone: false };
   }
   if (/playoff|liguilla|quarter/i.test(lower) && !/relegation/i.test(lower)) {
     return { zoneLabel: 'Liguilla', zoneType: 'playoff', isPlayoffZone: true };
@@ -433,9 +449,11 @@ async function getOverviewData(
   ]);
 
   const rawLeague = baseScoreboard?.leagues?.[0] || {};
-  const rawCalendar: string[] = Array.isArray(rawLeague.calendar) ? rawLeague.calendar : [];
+  const rawCalendar: string[] = Array.isArray(rawLeague.calendar)
+    ? rawLeague.calendar.filter((item: unknown): item is string => typeof item === 'string')
+    : [];
 
-  const calendarDates: CalendarDateOption[] = rawCalendar
+  let calendarDates: CalendarDateOption[] = rawCalendar
     .map((iso) => ({
       dateKey: formatDateKeyFromIso(iso),
       isoDate: iso,
@@ -475,14 +493,29 @@ async function getOverviewData(
 
     addEvents(baseScoreboard?.events || []);
 
-    // Select match dates around today so full-season European calendars show this week's matches
-    const nowCutoff = Date.now() + 36 * 3600_000;
-    const pastOrToday = calendarDates.filter((c) => new Date(c.isoDate).getTime() <= nowCutoff);
-    const upcoming = calendarDates.filter((c) => new Date(c.isoDate).getTime() > nowCutoff);
-    const recentDateKeys = [
-      ...pastOrToday.slice(-5).map((c) => c.dateKey),
-      ...upcoming.slice(0, 2).map((c) => c.dateKey),
-    ];
+    let recentDateKeys: string[] = [];
+    if (calendarDates.length > 0) {
+      // Select match dates around today so full-season European calendars show this week's matches
+      const nowCutoff = Date.now() + 36 * 3600_000;
+      const pastOrToday = calendarDates.filter((c) => new Date(c.isoDate).getTime() <= nowCutoff);
+      const upcoming = calendarDates.filter((c) => new Date(c.isoDate).getTime() > nowCutoff);
+      recentDateKeys = [
+        ...pastOrToday.slice(-5).map((c) => c.dateKey),
+        ...upcoming.slice(0, 2).map((c) => c.dateKey),
+      ];
+    } else {
+      // Tournaments with list-based calendars (e.g. Champions League) expose surrounding Tue/Wed days via anchor dates
+      const anchorIso = baseScoreboard?.events?.[0]?.date || new Date().toISOString();
+      const anchorMs = new Date(anchorIso).getTime();
+      const probeOffsets = [-2, -1, 1, 2];
+      const probeSet = new Set<string>();
+      for (const offset of probeOffsets) {
+        const d = new Date(anchorMs + offset * 86400_000);
+        probeSet.add(d.toISOString().slice(0, 10).replace(/-/g, ''));
+      }
+      probeSet.add(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
+      recentDateKeys = Array.from(probeSet);
+    }
 
     const extraResponses = await Promise.allSettled(
       recentDateKeys.map((dk) =>
@@ -499,6 +532,18 @@ async function getOverviewData(
       if (result.status === 'fulfilled') {
         addEvents(result.value.events, result.value.dk);
       }
+    }
+
+    if (calendarDates.length === 0 && matches.length > 0) {
+      const seenDates = new Set<string>();
+      calendarDates = matches
+        .map((m) => ({ dateKey: m.calendarDate, isoDate: m.date }))
+        .filter((d) => {
+          if (!d.dateKey || seenDates.has(d.dateKey)) return false;
+          seenDates.add(d.dateKey);
+          return true;
+        })
+        .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
     }
 
     matches.sort((a, b) => {
@@ -524,6 +569,16 @@ async function getOverviewData(
       }
     }
     matches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    if (calendarDates.length === 0) {
+      const recentCached = getCached<LigaMxOverviewResponse>(`overview:${leagueCode}:recent`);
+      if (recentCached?.calendarDates?.length) {
+        calendarDates = recentCached.calendarDates;
+      } else {
+        const isoFromKey = `${requestedDate.slice(0, 4)}-${requestedDate.slice(4, 6)}-${requestedDate.slice(6, 8)}T12:00:00Z`;
+        calendarDates = [{ dateKey: requestedDate, isoDate: matches[0]?.date || isoFromKey }];
+      }
+    }
   }
 
   const payload: LigaMxOverviewResponse = {
@@ -756,7 +811,7 @@ async function startServer() {
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>${origin}/liga-mx</loc>
+    <loc>${origin}/champions-league</loc>
     <lastmod>${today}</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.9</priority>
@@ -781,6 +836,12 @@ async function startServer() {
   </url>
   <url>
     <loc>${origin}/bundesliga</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${origin}/liga-mx</loc>
     <lastmod>${today}</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.9</priority>

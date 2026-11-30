@@ -34,17 +34,18 @@ const LEAGUE_OPTIONS: {
   country: string;
   slug: string;
 }[] = [
-  { code: 'mex.1', label: 'Liga MX', country: 'México', slug: '/liga-mx' },
+  { code: 'uefa.champions', label: 'Champions League', country: 'Europa', slug: '/champions-league' },
   { code: 'esp.1', label: 'LaLiga', country: 'España', slug: '/laliga' },
   { code: 'eng.1', label: 'Premier League', country: 'Inglaterra', slug: '/premier-league' },
   { code: 'fra.1', label: 'Ligue 1', country: 'Francia', slug: '/ligue-1' },
   { code: 'ger.1', label: 'Bundesliga', country: 'Alemania', slug: '/bundesliga' },
+  { code: 'mex.1', label: 'Liga MX', country: 'México', slug: '/liga-mx' },
 ];
 
 function parseLeaguePath(pathname: string): LeagueCode {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
   const matched = LEAGUE_OPTIONS.find((opt) => opt.slug === clean);
-  return matched ? matched.code : 'mex.1';
+  return matched ? matched.code : 'uefa.champions';
 }
 
 function parseLegalPath(pathname: string): LegalSection | null {
@@ -72,7 +73,7 @@ function formatClockTime(iso: string | null): string {
 export default function App() {
   const [data, setData] = useState<LigaMxOverviewResponse | null>(null);
   const [selectedLeague, setSelectedLeague] = useState<LeagueCode>(() =>
-    typeof window !== 'undefined' ? parseLeaguePath(window.location.pathname) : 'mex.1'
+    typeof window !== 'undefined' ? parseLeaguePath(window.location.pathname) : 'uefa.champions'
   );
   const [selectedDate, setSelectedDate] = useState<string>('recent');
   const [statusFilter, setStatusFilter] = useState<'all' | MatchState>('all');
@@ -164,7 +165,7 @@ export default function App() {
   const closeLegalSection = () => {
     setLegalSection(null);
     const currentOpt = LEAGUE_OPTIONS.find((opt) => opt.code === selectedLeague);
-    const fallbackPath = currentOpt && selectedLeague !== 'mex.1' ? currentOpt.slug : '/';
+    const fallbackPath = currentOpt && selectedLeague !== 'uefa.champions' ? currentOpt.slug : '/';
     if (parseLegalPath(window.location.pathname) !== null) {
       window.history.pushState(null, '', fallbackPath);
     }
@@ -178,7 +179,7 @@ export default function App() {
     setSelectedTeam(null);
     setActiveMatch(null);
     const targetOpt = LEAGUE_OPTIONS.find((opt) => opt.code === code);
-    const targetPath = targetOpt ? (code === 'mex.1' ? '/' : targetOpt.slug) : '/';
+    const targetPath = targetOpt ? (code === 'uefa.champions' ? '/' : targetOpt.slug) : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
@@ -515,7 +516,7 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white mt-10">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <span>
-            Resultados Fútbol · Liga MX, LaLiga, Premier League, Ligue 1 y Bundesliga en vivo
+            Resultados Fútbol · Champions League, LaLiga, Premier League, Ligue 1, Bundesliga y Liga MX en vivo
           </span>
           <nav aria-label="Enlaces legales" className="flex items-center gap-4 flex-wrap">
             <a

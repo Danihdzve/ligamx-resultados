@@ -1,4 +1,4 @@
-export type LeagueCode = 'mex.1' | 'esp.1' | 'eng.1' | 'fra.1' | 'ger.1';
+export type LeagueCode = 'uefa.champions' | 'mex.1' | 'esp.1' | 'eng.1' | 'fra.1' | 'ger.1';
 
 export type MatchState = 'pre' | 'in' | 'post';
 

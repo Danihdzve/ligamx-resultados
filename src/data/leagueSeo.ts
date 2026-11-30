@@ -12,29 +12,29 @@ export interface LeagueSeoMeta {
 }
 
 export const HOME_DEFAULT_SEO = {
-  title: 'Resultados Fútbol — Tabla General y Goleo en Vivo',
+  title: 'Resultados Fútbol — Champions, Ligas Europeas y Liga MX',
   description:
-    'Consulta resultados de fútbol hoy, tabla general, goleadores y estadísticas en vivo de Liga MX, LaLiga, Premier League, Ligue 1 y Bundesliga.',
+    'Consulta resultados de fútbol hoy, tabla general y goleadores en vivo de Champions League, LaLiga, Premier League, Ligue 1, Bundesliga y Liga MX.',
   keywords:
-    'resultados futbol hoy, tabla general liga mx, tabla de goleo, laliga espana, premier league, ligue 1, bundesliga, marcadores en vivo',
+    'champions league hoy, resultados futbol hoy, laliga espana, premier league, ligue 1, bundesliga, tabla general liga mx, tabla de goleo',
 };
 
 export const LEAGUE_SEO_MAP: Record<LeagueCode, LeagueSeoMeta> = {
-  'mex.1': {
-    code: 'mex.1',
-    slug: '/liga-mx',
-    title: 'Liga MX Hoy — Tabla General, Goleo y Resultados',
+  'uefa.champions': {
+    code: 'uefa.champions',
+    slug: '/champions-league',
+    title: 'Champions League Hoy — Resultados, Tabla y Goleo',
     description:
-      'Sigue la Liga MX en vivo: partidos de hoy, tabla general actualizada, líderes de goleo, Liguilla y estadísticas oficiales al instante.',
+      'Sigue la UEFA Champions League en vivo: resultados de hoy, tabla general de 36 clubes, puestos de Octavos de Final, goleadores y asistencias.',
     keywords:
-      'resultados liga mx hoy, tabla general liga mx, tabla de goleo liga mx, liguilla liga mx, marcadores futbol mexicano en vivo',
-    heading: 'Acerca de la Liga BBVA MX en vivo',
+      'champions league hoy, resultados champions league, tabla champions league, goleadores champions league, octavos champions en vivo',
+    heading: 'Acerca de la UEFA Champions League en vivo',
     summaryParagraph:
-      'Consulta en un solo lugar el calendario actualizado de la Liga BBVA MX, marcadores minuto a minuto, estadísticas por partido y la tabla general oficial. Revisa qué clubes ocupan puestos directos a Liguilla, zona de Play-In y quién lidera la tabla de goleo y asistencias del torneo.',
+      'Consulta en tiempo real los marcadores de cada jornada de la UEFA Champions League, la clasificación general de los 36 clubes en la Fase de Liga, los puestos directos a Octavos de Final, zona de Playoffs y los máximos goleadores y asistidores del torneo europeo.',
     highlights: [
-      'Tabla general actualizada al instante tras cada jornada.',
-      'Cruces de Play-In y series de Liguilla con marcador global.',
-      'Tabla de goleo individual, asistencias y promedio por partido.',
+      'Tabla única de 36 equipos con zona de Octavos y Playoffs.',
+      'Resultados de martes y miércoles con estadísticas por partido.',
+      'Tabla de goleo individual y asistencias de la Champions League.',
     ],
   },
   'esp.1': {
@@ -105,6 +105,23 @@ export const LEAGUE_SEO_MAP: Record<LeagueCode, LeagueSeoMeta> = {
       'Marcadores en directo y estadísticas detalladas por club.',
     ],
   },
+  'mex.1': {
+    code: 'mex.1',
+    slug: '/liga-mx',
+    title: 'Liga MX Hoy — Tabla General, Goleo y Resultados',
+    description:
+      'Sigue la Liga MX en vivo: partidos de hoy, tabla general actualizada, líderes de goleo, Liguilla y estadísticas oficiales al instante.',
+    keywords:
+      'resultados liga mx hoy, tabla general liga mx, tabla de goleo liga mx, liguilla liga mx, marcadores futbol mexicano en vivo',
+    heading: 'Acerca de la Liga BBVA MX en vivo',
+    summaryParagraph:
+      'Consulta en un solo lugar el calendario actualizado de la Liga BBVA MX, marcadores minuto a minuto, estadísticas por partido y la tabla general oficial. Revisa qué clubes ocupan puestos directos a Liguilla, zona de Play-In y quién lidera la tabla de goleo y asistencias del torneo.',
+    highlights: [
+      'Tabla general actualizada al instante tras cada jornada.',
+      'Cruces de Play-In y series de Liguilla con marcador global.',
+      'Tabla de goleo individual, asistencias y promedio por partido.',
+    ],
+  },
 };
 
 export function getSeoForPath(pathname: string, selectedLeague?: LeagueCode): {
@@ -114,7 +131,7 @@ export function getSeoForPath(pathname: string, selectedLeague?: LeagueCode): {
 } {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
   if (clean === '' || clean === '/') {
-    if (selectedLeague && selectedLeague !== 'mex.1') {
+    if (selectedLeague && selectedLeague !== 'uefa.champions') {
       const m = LEAGUE_SEO_MAP[selectedLeague];
       return { title: m.title, description: m.description, keywords: m.keywords };
     }
