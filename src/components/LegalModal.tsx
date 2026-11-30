@@ -93,9 +93,9 @@ export function LegalModal({ section, onChangeSection, onClose }: LegalModalProp
                 Política de Privacidad
               </h3>
               <p>
-                En <strong>Liga MX Centro</strong> ({hostDisplay}) respetamos la privacidad de quienes nos visitan.
-                Este sitio web ofrece consulta pública de marcadores, tabla general y estadísticas de la Liga MX sin
-                solicitar registro de cuentas ni recopilar datos personales sensibles.
+                En <strong>Resultados Fútbol</strong> ({hostDisplay}) respetamos la privacidad de quienes nos visitan.
+                Este sitio web ofrece consulta pública de marcadores, tablas generales y estadísticas de Liga MX, LaLiga,
+                Premier League, Ligue 1 y Bundesliga sin solicitar registro de cuentas ni recopilar datos personales sensibles.
               </p>
               <h4 className="font-semibold text-slate-900 pt-1">
                 Uso de cookies y publicidad de terceros (Google AdSense)

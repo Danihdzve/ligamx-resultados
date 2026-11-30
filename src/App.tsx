@@ -8,7 +8,12 @@ import { LiguillaBracket } from './components/LiguillaBracket.tsx';
 import { MatchDetailModal } from './components/MatchDetailModal.tsx';
 import { MatchesPanel } from './components/MatchesPanel.tsx';
 import { StandingsTable } from './components/StandingsTable.tsx';
-import type { LigaMxOverviewResponse, MatchItem, MatchState } from './types/ligamx.ts';
+import type {
+  LeagueCode,
+  LigaMxOverviewResponse,
+  MatchItem,
+  MatchState,
+} from './types/ligamx.ts';
 
 const AUTO_REFRESH_SECONDS = 30;
 const ADSENSE_CLIENT_RAW = (
@@ -18,6 +23,25 @@ const VALID_ADSENSE_CLIENT = /^ca-pub-\d{10,20}$/.test(ADSENSE_CLIENT_RAW) ? ADS
 const AD_SLOT_TOP = import.meta.env.VITE_AD_SLOT_TOP || '6844325421';
 const AD_SLOT_SIDEBAR = import.meta.env.VITE_AD_SLOT_SIDEBAR || '6245559623';
 const AD_SLOT_BOTTOM = import.meta.env.VITE_AD_SLOT_BOTTOM || '3544529618';
+
+const LEAGUE_OPTIONS: {
+  code: LeagueCode;
+  label: string;
+  country: string;
+  slug: string;
+}[] = [
+  { code: 'mex.1', label: 'Liga MX', country: 'México', slug: '/liga-mx' },
+  { code: 'esp.1', label: 'LaLiga', country: 'España', slug: '/laliga' },
+  { code: 'eng.1', label: 'Premier League', country: 'Inglaterra', slug: '/premier-league' },
+  { code: 'fra.1', label: 'Ligue 1', country: 'Francia', slug: '/ligue-1' },
+  { code: 'ger.1', label: 'Bundesliga', country: 'Alemania', slug: '/bundesliga' },
+];
+
+function parseLeaguePath(pathname: string): LeagueCode {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  const matched = LEAGUE_OPTIONS.find((opt) => opt.slug === clean);
+  return matched ? matched.code : 'mex.1';
+}
 
 function parseLegalPath(pathname: string): LegalSection | null {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
@@ -43,6 +67,9 @@ function formatClockTime(iso: string | null): string {
 
 export default function App() {
   const [data, setData] = useState<LigaMxOverviewResponse | null>(null);
+  const [selectedLeague, setSelectedLeague] = useState<LeagueCode>(() =>
+    typeof window !== 'undefined' ? parseLeaguePath(window.location.pathname) : 'mex.1'
+  );
   const [selectedDate, setSelectedDate] = useState<string>('recent');
   const [statusFilter, setStatusFilter] = useState<'all' | MatchState>('all');
   const [selectedTeam, setSelectedTeam] = useState<{ id: string; name: string } | null>(null);
@@ -100,6 +127,7 @@ export default function App() {
 
     const handlePopState = () => {
       setLegalSection(parseLegalPath(window.location.pathname));
+      setSelectedLeague(parseLeaguePath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -115,23 +143,43 @@ export default function App() {
 
   const closeLegalSection = () => {
     setLegalSection(null);
+    const currentOpt = LEAGUE_OPTIONS.find((opt) => opt.code === selectedLeague);
+    const fallbackPath = currentOpt && selectedLeague !== 'mex.1' ? currentOpt.slug : '/';
     if (parseLegalPath(window.location.pathname) !== null) {
-      window.history.pushState(null, '', '/');
+      window.history.pushState(null, '', fallbackPath);
+    }
+  };
+
+  const handleSelectLeague = (code: LeagueCode) => {
+    if (code === selectedLeague) return;
+    setSelectedLeague(code);
+    setSelectedDate('recent');
+    setStatusFilter('all');
+    setSelectedTeam(null);
+    setActiveMatch(null);
+    const targetOpt = LEAGUE_OPTIONS.find((opt) => opt.code === code);
+    const targetPath = targetOpt ? (code === 'mex.1' ? '/' : targetOpt.slug) : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
     }
   };
 
   const fetchOverview = useCallback(
-    async (dateKey: string, background = false) => {
+    async (leagueCode: LeagueCode, dateKey: string, background = false) => {
       if (background) {
         setIsRefreshing(true);
       } else {
         setIsLoading(true);
       }
       try {
-        const res = await fetch(`/api/ligamx/overview?date=${encodeURIComponent(dateKey)}`);
+        const res = await fetch(
+          `/api/ligamx/overview?league=${encodeURIComponent(leagueCode)}&date=${encodeURIComponent(
+            dateKey
+          )}`
+        );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || 'Error al consultar la API de Liga MX.');
+          throw new Error(body.error || 'Error al consultar la API deportiva.');
         }
         const payload: LigaMxOverviewResponse = await res.json();
         setData(payload);
@@ -141,7 +189,7 @@ export default function App() {
         setError(
           err instanceof Error
             ? err.message
-            : 'No fue posible actualizar los resultados de la Liga MX.'
+            : 'No fue posible actualizar los resultados de la liga.'
         );
       } finally {
         setIsLoading(false);
@@ -152,9 +200,10 @@ export default function App() {
   );
 
   useEffect(() => {
-    fetchOverview(selectedDate, data !== null);
+    const isSameLeague = data?.league.code === selectedLeague;
+    fetchOverview(selectedLeague, selectedDate, isSameLeague);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, fetchOverview]);
+  }, [selectedLeague, selectedDate, fetchOverview]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -162,7 +211,7 @@ export default function App() {
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          fetchOverview(selectedDate, true);
+          fetchOverview(selectedLeague, selectedDate, true);
           return AUTO_REFRESH_SECONDS;
         }
         return prev - 1;
@@ -170,35 +219,72 @@ export default function App() {
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [autoRefresh, selectedDate, fetchOverview]);
+  }, [autoRefresh, selectedLeague, selectedDate, fetchOverview]);
 
   const handleToggleTeam = (teamId: string, teamName: string) => {
     setSelectedTeam((prev) => (prev?.id === teamId ? null : { id: teamId, name: teamName }));
   };
 
-  const matches = data?.matches || [];
-  const standings = data?.standings || [];
+  const activeLeagueOption =
+    LEAGUE_OPTIONS.find((opt) => opt.code === selectedLeague) || LEAGUE_OPTIONS[0];
+  const isLeagueSwitching = isLoading && data?.league.code !== selectedLeague;
+  const matches = isLeagueSwitching ? [] : data?.matches || [];
+  const standings = isLeagueSwitching ? [] : data?.standings || [];
   const hasSeriesSection = matches.some((m) => m.series !== null);
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
       <Header
         isRefreshing={isRefreshing || isLoading}
-        onRefresh={() => fetchOverview(selectedDate, true)}
+        onRefresh={() => fetchOverview(selectedLeague, selectedDate, true)}
         hasSeriesSection={hasSeriesSection}
       />
 
       <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* League Selector Bar */}
+        <nav
+          aria-label="Seleccionar liga de fútbol"
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          {LEAGUE_OPTIONS.map((opt) => {
+            const active = selectedLeague === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectLeague(opt.code)}
+                className={`min-h-[40px] px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                  active
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  className={`ml-1.5 text-[11px] ${
+                    active ? 'text-emerald-100' : 'text-slate-400'
+                  }`}
+                >
+                  {opt.country}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
         {/* Tournament Title & Live Polling Toolbar */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-slate-200/80">
           <div>
             <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              {data?.league.name || 'Liga BBVA MX'}
+              {isLeagueSwitching
+                ? activeLeagueOption.label
+                : data?.league.name || activeLeagueOption.label}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              {data
-                ? `${data.league.seasonDisplay} · ${data.league.stageLabel}`
-                : 'Cargando información oficial de la temporada'}
+              {!isLeagueSwitching && data
+                ? `${data.league.country} · ${data.league.seasonDisplay} · ${data.league.stageLabel}`
+                : `${activeLeagueOption.country} · Cargando información oficial de la temporada`}
             </p>
           </div>
 
@@ -281,7 +367,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => fetchOverview(selectedDate, data !== null)}
+              onClick={() => fetchOverview(selectedLeague, selectedDate, data !== null)}
               className="px-3 py-1.5 text-xs font-semibold text-rose-900 bg-white border border-rose-200 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Reintentar
@@ -305,7 +391,7 @@ export default function App() {
           <div className="lg:col-span-5 space-y-6">
             <MatchesPanel
               matches={matches}
-              calendarDates={data?.calendarDates || []}
+              calendarDates={isLeagueSwitching ? [] : data?.calendarDates || []}
               selectedDate={selectedDate}
               onSelectDate={(dk) => {
                 setSelectedDate(dk);
@@ -316,7 +402,7 @@ export default function App() {
               selectedTeamName={selectedTeam?.name || null}
               onClearTeamFilter={() => setSelectedTeam(null)}
               onSelectMatch={setActiveMatch}
-              isLoading={isLoading && !data}
+              isLoading={isLoading && (!data || isLeagueSwitching)}
             />
 
             <AdSlot
@@ -330,10 +416,14 @@ export default function App() {
           <div className="lg:col-span-7">
             <StandingsTable
               standings={standings}
-              title={data?.standingsTitle || 'Tabla General'}
+              title={
+                isLeagueSwitching
+                  ? 'Cargando clasificación...'
+                  : data?.standingsTitle || 'Tabla General'
+              }
               selectedTeamId={selectedTeam?.id || null}
               onSelectTeam={handleToggleTeam}
-              isLoading={isLoading && !data}
+              isLoading={isLoading && (!data || isLeagueSwitching)}
             />
           </div>
         </div>
@@ -349,7 +439,9 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white mt-10">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <span>Liga MX Centro · Marcadores, Liguilla y Tabla General en tiempo real</span>
+          <span>
+            Resultados Fútbol · Liga MX, LaLiga, Premier League, Ligue 1 y Bundesliga en vivo
+          </span>
           <nav aria-label="Enlaces legales" className="flex items-center gap-4 flex-wrap">
             <a
               href="/privacidad"
@@ -387,7 +479,11 @@ export default function App() {
         </div>
       </footer>
 
-      <MatchDetailModal match={activeMatch} onClose={() => setActiveMatch(null)} />
+      <MatchDetailModal
+        match={activeMatch}
+        leagueCode={selectedLeague}
+        onClose={() => setActiveMatch(null)}
+      />
       <AdInfoModal placement={adPlacementInfo} onClose={() => setAdPlacementInfo(null)} />
       <LegalModal
         section={legalSection}

@@ -70,7 +70,13 @@ export function MatchesPanel({
   });
 
   const liveCount = matches.filter((m) => m.state === 'in').length;
-  const recentCalendarOptions = [...calendarDates].reverse().slice(0, 25);
+  const twoWeeksAheadMs = Date.now() + 14 * 24 * 3600_000;
+  const relevantDates = calendarDates.filter(
+    (c) => new Date(c.isoDate).getTime() <= twoWeeksAheadMs
+  );
+  const recentCalendarOptions = (relevantDates.length > 0 ? relevantDates : calendarDates)
+    .slice(-25)
+    .reverse();
 
   const filterButtons: { id: StatusFilter; label: string }[] = [
     { id: 'all', label: 'Todos' },

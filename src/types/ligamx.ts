@@ -1,4 +1,15 @@
+export type LeagueCode = 'mex.1' | 'esp.1' | 'eng.1' | 'fra.1' | 'ger.1';
+
 export type MatchState = 'pre' | 'in' | 'post';
+
+export type ZoneType =
+  | 'playoff'
+  | 'ucl'
+  | 'uel'
+  | 'uecl'
+  | 'relegation-playoff'
+  | 'relegation'
+  | null;
 
 export interface TeamInfo {
   id: string;
@@ -55,11 +66,14 @@ export interface StandingEntry {
   goalDifference: number;
   points: number;
   zoneLabel: string | null;
+  zoneType: ZoneType;
   isPlayoffZone: boolean;
 }
 
 export interface LeagueMeta {
+  code: LeagueCode;
   name: string;
+  country: string;
   seasonDisplay: string;
   stageLabel: string;
   logo: string | null;
@@ -104,6 +118,7 @@ export interface StatComparisonItem {
 
 export interface MatchDetailResponse {
   id: string;
+  leagueCode: LeagueCode;
   date: string;
   state: MatchState;
   statusLabel: string;

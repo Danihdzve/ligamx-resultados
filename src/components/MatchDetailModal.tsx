@@ -1,11 +1,12 @@
 import { MapPin, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { MatchDetailResponse, MatchItem } from '../types/ligamx.ts';
+import type { LeagueCode, MatchDetailResponse, MatchItem } from '../types/ligamx.ts';
 import { MatchStatsCharts } from './MatchStatsCharts.tsx';
 import { TeamLogo } from './TeamLogo.tsx';
 
 interface MatchDetailModalProps {
   match: MatchItem | null;
+  leagueCode: LeagueCode;
   onClose: () => void;
 }
 
@@ -24,32 +25,37 @@ function formatFullDateTime(iso: string): string {
   }
 }
 
-export function MatchDetailModal({ match, onClose }: MatchDetailModalProps) {
+export function MatchDetailModal({ match, leagueCode, onClose }: MatchDetailModalProps) {
   const [detail, setDetail] = useState<MatchDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDetail = useCallback(async (eventId: string, silent = false) => {
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const res = await fetch(`/api/ligamx/match/${encodeURIComponent(eventId)}`);
-      if (!res.ok) {
-        throw new Error('No se pudo cargar el detalle del partido.');
-      }
-      const data: MatchDetailResponse = await res.json();
-      setDetail(data);
-      setError(null);
-    } catch (err) {
+  const loadDetail = useCallback(
+    async (eventId: string, silent = false) => {
       if (!silent) {
-        setError(err instanceof Error ? err.message : 'Error al obtener datos del partido.');
+        setLoading(true);
+        setError(null);
       }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
+      try {
+        const res = await fetch(
+          `/api/ligamx/match/${encodeURIComponent(eventId)}?league=${encodeURIComponent(leagueCode)}`
+        );
+        if (!res.ok) {
+          throw new Error('No se pudo cargar el detalle del partido.');
+        }
+        const data: MatchDetailResponse = await res.json();
+        setDetail(data);
+        setError(null);
+      } catch (err) {
+        if (!silent) {
+          setError(err instanceof Error ? err.message : 'Error al obtener datos del partido.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [leagueCode]
+  );
 
   useEffect(() => {
     if (!match) {

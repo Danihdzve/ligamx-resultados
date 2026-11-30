@@ -14,7 +14,7 @@ export function Header({ isRefreshing, onRefresh, hasSeriesSection }: HeaderProp
           href="#top"
           className="font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
         >
-          Liga MX Centro
+          Resultados Fútbol
         </a>
 
         <nav

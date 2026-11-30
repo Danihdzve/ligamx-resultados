@@ -1,7 +1,24 @@
 import { Search, X } from 'lucide-react';
 import { useState } from 'react';
-import type { StandingEntry } from '../types/ligamx.ts';
+import type { StandingEntry, ZoneType } from '../types/ligamx.ts';
 import { TeamLogo } from './TeamLogo.tsx';
+
+function getZoneRankClass(zoneType: ZoneType): string {
+  switch (zoneType) {
+    case 'playoff':
+    case 'ucl':
+      return 'text-emerald-700';
+    case 'uel':
+      return 'text-sky-700';
+    case 'uecl':
+    case 'relegation-playoff':
+      return 'text-amber-700';
+    case 'relegation':
+      return 'text-rose-700';
+    default:
+      return 'text-slate-500';
+  }
+}
 
 interface StandingsTableProps {
   standings: StandingEntry[];
@@ -88,7 +105,7 @@ export function StandingsTable({
             onClick={() => setQuery('')}
             className="mt-3 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
           >
-            Mostrar los 18 clubes
+            Mostrar todos los clubes
           </button>
         </div>
       ) : (
@@ -139,8 +156,9 @@ export function StandingsTable({
             <tbody className="divide-y divide-slate-100 text-sm">
               {filteredStandings.map((row, index) => {
                 const isSelected = selectedTeamId === row.teamId;
-                const isBoundaryAfter8 =
-                  !normalizedQuery && row.rank === 8 && index < filteredStandings.length - 1;
+                const nextRow = filteredStandings[index + 1];
+                const isZoneBoundary =
+                  !normalizedQuery && nextRow && nextRow.zoneType !== row.zoneType;
                 const gdFormatted =
                   row.goalDifference > 0 ? `+${row.goalDifference}` : String(row.goalDifference);
 
@@ -152,16 +170,10 @@ export function StandingsTable({
                       isSelected
                         ? 'bg-emerald-50/80 hover:bg-emerald-50'
                         : 'hover:bg-slate-50/90'
-                    } ${isBoundaryAfter8 ? 'border-b-2 border-emerald-600/30' : ''}`}
+                    } ${isZoneBoundary ? 'border-b-2 border-slate-300/80' : ''}`}
                   >
                     <td className="py-2 pl-5 pr-2 text-center font-mono tabular-nums text-xs font-semibold">
-                      <span
-                        className={
-                          row.isPlayoffZone ? 'text-emerald-700' : 'text-slate-500'
-                        }
-                      >
-                        {row.rank}
-                      </span>
+                      <span className={getZoneRankClass(row.zoneType)}>{row.rank}</span>
                     </td>
                     <td className="py-2 px-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -215,11 +227,32 @@ export function StandingsTable({
       )}
 
       <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between gap-4 flex-wrap text-xs text-slate-500">
-        <div className="flex items-center gap-4">
-          <span>
-            <strong className="font-semibold text-emerald-700">Pos. 1–8</strong> Clasifican a Liguilla
-          </span>
-          <span aria-hidden="true">·</span>
+        <div className="flex items-center gap-x-4 gap-y-1.5 flex-wrap">
+          {Array.from(
+            standings.reduce((acc, row) => {
+              if (!row.zoneLabel || !row.zoneType) return acc;
+              const existing = acc.get(row.zoneLabel);
+              if (!existing) {
+                acc.set(row.zoneLabel, {
+                  label: row.zoneLabel,
+                  zoneType: row.zoneType,
+                  min: row.rank,
+                  max: row.rank,
+                });
+              } else {
+                existing.min = Math.min(existing.min, row.rank);
+                existing.max = Math.max(existing.max, row.rank);
+              }
+              return acc;
+            }, new Map<string, { label: string; zoneType: ZoneType; min: number; max: number }>())
+          ).map(([key, z]) => (
+            <span key={key}>
+              <strong className={`font-semibold font-mono tabular-nums ${getZoneRankClass(z.zoneType)}`}>
+                {z.min === z.max ? `Pos. ${z.min}` : `Pos. ${z.min}–${z.max}`}
+              </strong>{' '}
+              {z.label}
+            </span>
+          ))}
           <span>PJ: Jugados · DIF: Diferencia · PTS: Puntos</span>
         </div>
       </div>

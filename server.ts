@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import type {
   CalendarDateOption,
   KeyEventItem,
+  LeagueCode,
   LeagueMeta,
   LigaMxOverviewResponse,
   MatchDetailResponse,
@@ -14,6 +15,7 @@ import type {
   StandingEntry,
   StatComparisonItem,
   TeamInfo,
+  ZoneType,
 } from './src/types/ligamx.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,6 +23,27 @@ const __dirname = path.dirname(__filename);
 
 const ESPN_BASE = 'https://site.api.espn.com/apis';
 const PORT = Number(process.env.PORT) || 3000;
+
+interface LeagueDefinition {
+  code: LeagueCode;
+  name: string;
+  country: string;
+}
+
+const LEAGUES: Record<LeagueCode, LeagueDefinition> = {
+  'mex.1': { code: 'mex.1', name: 'Liga BBVA MX', country: 'México' },
+  'esp.1': { code: 'esp.1', name: 'LaLiga', country: 'España' },
+  'eng.1': { code: 'eng.1', name: 'Premier League', country: 'Inglaterra' },
+  'fra.1': { code: 'fra.1', name: 'Ligue 1', country: 'Francia' },
+  'ger.1': { code: 'ger.1', name: 'Bundesliga', country: 'Alemania' },
+};
+
+function parseLeagueCode(raw: unknown): LeagueCode | null {
+  if (typeof raw !== 'string' || !raw.trim()) return 'mex.1';
+  const code = raw.trim().toLowerCase();
+  if (code in LEAGUES) return code as LeagueCode;
+  return null;
+}
 
 interface CacheEntry<T> {
   data: T;
@@ -223,24 +246,60 @@ function extractStatValue(stats: any[], names: string[]): number {
   return 0;
 }
 
-function normalizeStandings(raw: any): {
+function mapStandingZone(noteDesc: string): {
+  zoneLabel: string | null;
+  zoneType: ZoneType;
+  isPlayoffZone: boolean;
+} {
+  const lower = noteDesc.toLowerCase();
+  if (!lower) {
+    return { zoneLabel: null, zoneType: null, isPlayoffZone: false };
+  }
+  if (/playoff|liguilla|quarter/i.test(lower) && !/relegation/i.test(lower)) {
+    return { zoneLabel: 'Liguilla', zoneType: 'playoff', isPlayoffZone: true };
+  }
+  if (/champions league/i.test(lower)) {
+    return {
+      zoneLabel: /qualifying/i.test(lower) ? 'Previa Champions' : 'Champions League',
+      zoneType: 'ucl',
+      isPlayoffZone: true,
+    };
+  }
+  if (/europa league/i.test(lower)) {
+    return { zoneLabel: 'Europa League', zoneType: 'uel', isPlayoffZone: true };
+  }
+  if (/conference league/i.test(lower)) {
+    return { zoneLabel: 'Conference League', zoneType: 'uecl', isPlayoffZone: false };
+  }
+  if (/relegation playoff/i.test(lower)) {
+    return { zoneLabel: 'Promoción', zoneType: 'relegation-playoff', isPlayoffZone: false };
+  }
+  if (/relegation/i.test(lower)) {
+    return { zoneLabel: 'Descenso', zoneType: 'relegation', isPlayoffZone: false };
+  }
+  return { zoneLabel: null, zoneType: null, isPlayoffZone: false };
+}
+
+function normalizeStandings(raw: any, leagueDef: LeagueDefinition): {
   standings: StandingEntry[];
   standingsTitle: string;
   seasonDisplay: string;
 } {
   const child = raw?.children?.[0];
   const entries = child?.standings?.entries || [];
-  const standingsTitle = child?.name
-    ? translateStage(String(child.name))
-    : 'Tabla General';
-  const seasonDisplay = child?.standings?.seasonDisplayName || raw?.name || 'Liga MX';
+  const rawTitle = child?.name ? String(child.name) : '';
+  const standingsTitle =
+    rawTitle && !/standings/i.test(rawTitle)
+      ? translateStage(rawTitle)
+      : `Tabla General · ${leagueDef.name}`;
+  const seasonDisplay = child?.standings?.seasonDisplayName || raw?.name || leagueDef.name;
 
   const standings: StandingEntry[] = entries.map((entry: any, idx: number) => {
     const team = entry.team || {};
     const stats = Array.isArray(entry.stats) ? entry.stats : [];
     const rank = extractStatValue(stats, ['rank']) || idx + 1;
     const noteDesc = entry.note?.description ? String(entry.note.description) : '';
-    const isPlayoffZone = /playoff|liguilla|quarter|final|championship/i.test(noteDesc);
+    const zone = mapStandingZone(noteDesc);
 
     return {
       rank,
@@ -256,8 +315,9 @@ function normalizeStandings(raw: any): {
       goalsAgainst: extractStatValue(stats, ['pointsAgainst']),
       goalDifference: extractStatValue(stats, ['pointDifferential']),
       points: extractStatValue(stats, ['points']),
-      zoneLabel: isPlayoffZone ? 'Liguilla' : null,
-      isPlayoffZone,
+      zoneLabel: zone.zoneLabel,
+      zoneType: zone.zoneType,
+      isPlayoffZone: zone.isPlayoffZone,
     };
   });
 
@@ -314,14 +374,19 @@ const STAT_ORDER = [
   'redCards',
 ];
 
-async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewResponse> {
-  const cacheKey = `overview:${requestedDate}`;
+async function getOverviewData(
+  leagueCode: LeagueCode,
+  requestedDate: string
+): Promise<LigaMxOverviewResponse> {
+  const cacheKey = `overview:${leagueCode}:${requestedDate}`;
   const cached = getCached<LigaMxOverviewResponse>(cacheKey);
   if (cached) return cached;
 
+  const leagueDef = LEAGUES[leagueCode];
+
   const [baseScoreboard, rawStandings] = await Promise.all([
-    fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/mex.1/scoreboard`),
-    fetchJson(`${ESPN_BASE}/v2/sports/soccer/mex.1/standings`),
+    fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/scoreboard`),
+    fetchJson(`${ESPN_BASE}/v2/sports/soccer/${leagueCode}/standings`),
   ]);
 
   const rawLeague = baseScoreboard?.leagues?.[0] || {};
@@ -335,18 +400,19 @@ async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewRes
     .filter((d, index, arr) => arr.findIndex((x) => x.dateKey === d.dateKey) === index);
 
   const league: LeagueMeta = {
-    name: 'Liga BBVA MX',
-    seasonDisplay: rawLeague.season?.displayName || '2026-27 Liga BBVA MX',
-    stageLabel: translateStage(rawLeague.season?.type?.name || ''),
+    code: leagueCode,
+    name: leagueDef.name,
+    country: leagueDef.country,
+    seasonDisplay: rawLeague.season?.displayName || leagueDef.name,
+    stageLabel: translateStage(rawLeague.season?.type?.name || 'Temporada Regular'),
     logo: rawLeague.logos?.[0]?.href || null,
   };
 
-  const { standings, standingsTitle } = normalizeStandings(rawStandings);
+  const { standings, standingsTitle } = normalizeStandings(rawStandings, leagueDef);
 
   let matches: MatchItem[] = [];
 
   if (requestedDate === 'recent') {
-    // Take today's base events + up to 4 most recent calendar dates around the active window
     const seenIds = new Set<string>();
     const addEvents = (events: any[], dateKey = '') => {
       for (const ev of events || []) {
@@ -360,13 +426,23 @@ async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewRes
 
     addEvents(baseScoreboard?.events || []);
 
-    const recentDateKeys = calendarDates.slice(-6).map((c) => c.dateKey);
+    // Select match dates around today so full-season European calendars show this week's matches
+    const nowCutoff = Date.now() + 36 * 3600_000;
+    const pastOrToday = calendarDates.filter((c) => new Date(c.isoDate).getTime() <= nowCutoff);
+    const upcoming = calendarDates.filter((c) => new Date(c.isoDate).getTime() > nowCutoff);
+    const recentDateKeys = [
+      ...pastOrToday.slice(-5).map((c) => c.dateKey),
+      ...upcoming.slice(0, 2).map((c) => c.dateKey),
+    ];
+
     const extraResponses = await Promise.allSettled(
       recentDateKeys.map((dk) =>
-        fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/mex.1/scoreboard?dates=${dk}`).then((res) => ({
-          dk,
-          events: res?.events || [],
-        }))
+        fetchJson(`${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/scoreboard?dates=${dk}`).then(
+          (res) => ({
+            dk,
+            events: res?.events || [],
+          })
+        )
       )
     );
 
@@ -376,7 +452,6 @@ async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewRes
       }
     }
 
-    // Sort: live first, then upcoming (earliest first), then finished (most recent first)
     matches.sort((a, b) => {
       const order: Record<MatchState, number> = { in: 0, pre: 1, post: 2 };
       if (order[a.state] !== order[b.state]) {
@@ -389,7 +464,7 @@ async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewRes
     });
   } else {
     const sb = await fetchJson(
-      `${ESPN_BASE}/site/v2/sports/soccer/mex.1/scoreboard?dates=${requestedDate}`
+      `${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/scoreboard?dates=${requestedDate}`
     );
     const seenIds = new Set<string>();
     for (const ev of sb?.events || []) {
@@ -417,13 +492,16 @@ async function getOverviewData(requestedDate: string): Promise<LigaMxOverviewRes
   return payload;
 }
 
-async function getMatchDetailData(eventId: string): Promise<MatchDetailResponse> {
-  const cacheKey = `match:${eventId}`;
+async function getMatchDetailData(
+  leagueCode: LeagueCode,
+  eventId: string
+): Promise<MatchDetailResponse> {
+  const cacheKey = `match:${leagueCode}:${eventId}`;
   const cached = getCached<MatchDetailResponse>(cacheKey);
   if (cached) return cached;
 
   const raw = await fetchJson(
-    `${ESPN_BASE}/site/v2/sports/soccer/mex.1/summary?event=${eventId}`
+    `${ESPN_BASE}/site/v2/sports/soccer/${leagueCode}/summary?event=${eventId}`
   );
 
   const comp = raw?.header?.competitions?.[0];
@@ -514,6 +592,7 @@ async function getMatchDetailData(eventId: string): Promise<MatchDetailResponse>
 
   const detail: MatchDetailResponse = {
     id: String(eventId),
+    leagueCode,
     date: String(comp.date || ''),
     state,
     statusLabel: translateStatus(
@@ -546,6 +625,12 @@ async function startServer() {
   });
 
   app.get('/api/ligamx/overview', async (req, res) => {
+    const leagueCode = parseLeagueCode(req.query.league);
+    if (!leagueCode) {
+      res.status(400).json({ error: 'Liga no soportada.' });
+      return;
+    }
+
     const rawDate = typeof req.query.date === 'string' ? req.query.date.trim() : 'recent';
     if (rawDate !== 'recent' && !/^\d{8}$/.test(rawDate)) {
       res.status(400).json({ error: 'Formato de fecha inválido. Usa YYYYMMDD o "recent".' });
@@ -553,11 +638,11 @@ async function startServer() {
     }
 
     try {
-      const data = await getOverviewData(rawDate);
+      const data = await getOverviewData(leagueCode, rawDate);
       res.setHeader('Cache-Control', 'no-store');
       res.json(data);
     } catch (error) {
-      console.error('Error fetching Liga MX overview:', error);
+      console.error('Error fetching league overview:', error);
       res.status(502).json({
         error: 'No se pudo conectar con la API deportiva en este momento. Intenta nuevamente.',
       });
@@ -565,6 +650,12 @@ async function startServer() {
   });
 
   app.get('/api/ligamx/match/:eventId', async (req, res) => {
+    const leagueCode = parseLeagueCode(req.query.league);
+    if (!leagueCode) {
+      res.status(400).json({ error: 'Liga no soportada.' });
+      return;
+    }
+
     const eventId = String(req.params.eventId || '').trim();
     if (!/^\d{4,15}$/.test(eventId)) {
       res.status(400).json({ error: 'Identificador de partido inválido.' });
@@ -572,7 +663,7 @@ async function startServer() {
     }
 
     try {
-      const data = await getMatchDetailData(eventId);
+      const data = await getMatchDetailData(leagueCode, eventId);
       res.setHeader('Cache-Control', 'no-store');
       res.json(data);
     } catch (error) {
@@ -612,6 +703,36 @@ async function startServer() {
     <lastmod>${today}</lastmod>
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>${origin}/liga-mx</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${origin}/laliga</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${origin}/premier-league</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${origin}/ligue-1</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${origin}/bundesliga</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>${origin}/privacidad</loc>
