@@ -613,27 +613,52 @@ async function startServer() {
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>${origin}/privacidad</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>${origin}/terminos</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>${origin}/contacto</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
 </urlset>
 `);
   });
 
   app.get('/ads.txt', (_req, res) => {
-    const adsTxt = (process.env.ADS_TXT_CONTENT || '').trim();
+    const adsTxt = (
+      process.env.ADS_TXT_CONTENT ||
+      'google.com, pub-2744211470252251, DIRECT, f08c47fec0942fa0'
+    ).trim();
     res.type('text/plain');
-    res.send(
-      adsTxt
-        ? `${adsTxt}\n`
-        : '# Configura ADS_TXT_CONTENT en tus variables de entorno para activar tu archivo ads.txt de Google AdSense.\n'
-    );
+    res.send(`${adsTxt}\n`);
   });
 
   const distDir = path.resolve(__dirname, 'dist');
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
 
   if (isProd) {
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, { index: false }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      const indexPath = path.join(distDir, 'index.html');
+      const adsClient = (process.env.VITE_ADSENSE_CLIENT || '').trim();
+      if (/^ca-pub-\d{10,20}$/.test(adsClient) && adsClient !== 'ca-pub-2744211470252251') {
+        const html = fs.readFileSync(indexPath, 'utf8');
+        const adsSnippet = `\n    <meta name="google-adsense-account" content="${adsClient}" />\n    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsClient}" crossorigin="anonymous"></script>\n  </head>`;
+        res.type('html').send(html.replace('</head>', adsSnippet));
+        return;
+      }
+      res.sendFile(indexPath);
     });
   } else {
     const { createServer: createViteServer } = await import('vite');

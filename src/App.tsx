@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdInfoModal } from './components/AdInfoModal.tsx';
 import { AdSlot } from './components/AdSlot.tsx';
 import { Header } from './components/Header.tsx';
+import { LegalModal, type LegalSection } from './components/LegalModal.tsx';
 import { LiguillaBracket } from './components/LiguillaBracket.tsx';
 import { MatchDetailModal } from './components/MatchDetailModal.tsx';
 import { MatchesPanel } from './components/MatchesPanel.tsx';
@@ -10,9 +11,21 @@ import { StandingsTable } from './components/StandingsTable.tsx';
 import type { LigaMxOverviewResponse, MatchItem, MatchState } from './types/ligamx.ts';
 
 const AUTO_REFRESH_SECONDS = 30;
-const AD_SLOT_TOP = import.meta.env.VITE_AD_SLOT_TOP || '';
-const AD_SLOT_SIDEBAR = import.meta.env.VITE_AD_SLOT_SIDEBAR || '';
-const AD_SLOT_BOTTOM = import.meta.env.VITE_AD_SLOT_BOTTOM || '';
+const ADSENSE_CLIENT_RAW = (
+  import.meta.env.VITE_ADSENSE_CLIENT || 'ca-pub-2744211470252251'
+).trim();
+const VALID_ADSENSE_CLIENT = /^ca-pub-\d{10,20}$/.test(ADSENSE_CLIENT_RAW) ? ADSENSE_CLIENT_RAW : '';
+const AD_SLOT_TOP = import.meta.env.VITE_AD_SLOT_TOP || '6844325421';
+const AD_SLOT_SIDEBAR = import.meta.env.VITE_AD_SLOT_SIDEBAR || '6245559623';
+const AD_SLOT_BOTTOM = import.meta.env.VITE_AD_SLOT_BOTTOM || '3544529618';
+
+function parseLegalPath(pathname: string): LegalSection | null {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/privacidad') return 'privacidad';
+  if (clean === '/terminos') return 'terminos';
+  if (clean === '/contacto') return 'contacto';
+  return null;
+}
 
 function formatClockTime(iso: string | null): string {
   if (!iso) return '—';
@@ -35,6 +48,9 @@ export default function App() {
   const [selectedTeam, setSelectedTeam] = useState<{ id: string; name: string } | null>(null);
   const [activeMatch, setActiveMatch] = useState<MatchItem | null>(null);
   const [adPlacementInfo, setAdPlacementInfo] = useState<string | null>(null);
+  const [legalSection, setLegalSection] = useState<LegalSection | null>(() =>
+    typeof window !== 'undefined' ? parseLegalPath(window.location.pathname) : null
+  );
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -59,7 +75,50 @@ export default function App() {
       document.head.appendChild(ogUrlMeta);
     }
     ogUrlMeta.content = canonicalUrl;
+
+    if (VALID_ADSENSE_CLIENT) {
+      let adsMeta = document.querySelector<HTMLMetaElement>('meta[name="google-adsense-account"]');
+      if (!adsMeta) {
+        adsMeta = document.createElement('meta');
+        adsMeta.name = 'google-adsense-account';
+        document.head.appendChild(adsMeta);
+      }
+      adsMeta.content = VALID_ADSENSE_CLIENT;
+
+      const scriptId = 'ligamx-adsense-script';
+      if (!document.getElementById(scriptId)) {
+        const script = document.createElement('script');
+        script.id = scriptId;
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+        script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(
+          VALID_ADSENSE_CLIENT
+        )}`;
+        document.head.appendChild(script);
+      }
+    }
+
+    const handlePopState = () => {
+      setLegalSection(parseLegalPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  const openLegalSection = (section: LegalSection) => {
+    setLegalSection(section);
+    const targetPath = `/${section}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  };
+
+  const closeLegalSection = () => {
+    setLegalSection(null);
+    if (parseLegalPath(window.location.pathname) !== null) {
+      window.history.pushState(null, '', '/');
+    }
+  };
 
   const fetchOverview = useCallback(
     async (dateKey: string, background = false) => {
@@ -291,12 +350,50 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white mt-10">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <span>Liga MX Centro · Marcadores, Liguilla y Tabla General en tiempo real</span>
-          <span>Datos deportivos en vivo sincronizados automáticamente cada 30 segundos</span>
+          <nav aria-label="Enlaces legales" className="flex items-center gap-4 flex-wrap">
+            <a
+              href="/privacidad"
+              onClick={(e) => {
+                e.preventDefault();
+                openLegalSection('privacidad');
+              }}
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap"
+            >
+              Política de Privacidad
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/terminos"
+              onClick={(e) => {
+                e.preventDefault();
+                openLegalSection('terminos');
+              }}
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap"
+            >
+              Términos de uso
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/contacto"
+              onClick={(e) => {
+                e.preventDefault();
+                openLegalSection('contacto');
+              }}
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap"
+            >
+              Contacto
+            </a>
+          </nav>
         </div>
       </footer>
 
       <MatchDetailModal match={activeMatch} onClose={() => setActiveMatch(null)} />
       <AdInfoModal placement={adPlacementInfo} onClose={() => setAdPlacementInfo(null)} />
+      <LegalModal
+        section={legalSection}
+        onChangeSection={openLegalSection}
+        onClose={closeLegalSection}
+      />
     </div>
   );
 }

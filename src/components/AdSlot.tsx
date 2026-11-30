@@ -23,7 +23,9 @@ interface AdSlotProps {
   onOpenSponsorInfo: (placement: string) => void;
 }
 
-const ADSENSE_CLIENT = (import.meta.env.VITE_ADSENSE_CLIENT || '').trim();
+const ADSENSE_CLIENT = (
+  import.meta.env.VITE_ADSENSE_CLIENT || 'ca-pub-2744211470252251'
+).trim();
 const VALID_ADSENSE_CLIENT = /^ca-pub-\d{10,20}$/.test(ADSENSE_CLIENT) ? ADSENSE_CLIENT : '';
 
 function isSafeHttpUrl(url: string): boolean {
@@ -43,11 +45,12 @@ export function AdSlot({
   onOpenSponsorInfo,
 }: AdSlotProps) {
   const insRef = useRef<HTMLModElement | null>(null);
+  const pushedRef = useRef<boolean>(false);
   const validSlotId = slotId && /^\d{6,16}$/.test(slotId.trim()) ? slotId.trim() : '';
   const useAdSense = Boolean(VALID_ADSENSE_CLIENT && validSlotId);
 
   useEffect(() => {
-    if (!useAdSense) return;
+    if (!useAdSense || pushedRef.current) return;
 
     const scriptId = 'ligamx-adsense-script';
     if (!document.getElementById(scriptId)) {
@@ -63,6 +66,7 @@ export function AdSlot({
 
     try {
       (window.adsbygoogle = window.adsbygoogle || []).push({});
+      pushedRef.current = true;
     } catch {
       // Ignore duplicate push during strict mode re-renders
     }
